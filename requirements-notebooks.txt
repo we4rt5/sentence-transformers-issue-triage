@@ -1,0 +1,7 @@
+-r requirements.txt
+-r requirements-drafts.txt
+accelerate==1.16.0
+datasets==5.2.0
+ipykernel==7.4.0
+python-dotenv==1.2.4
+setfit==1.2.0

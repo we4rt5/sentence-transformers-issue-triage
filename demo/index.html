@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Issue Triage Assistant for Sentence Transformers</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f4f6f7;
+      color: #17252e;
+      font: 16px/1.6 system-ui, sans-serif;
+    }
+    main {
+      max-width: 760px;
+      margin: auto;
+      padding: clamp(24px, 7vw, 72px) 20px;
+    }
+    h1 { font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.08; margin: 0; }
+    header p { color: #49606e; margin-bottom: 32px; }
+    nav { margin-bottom: 20px; font-size: .9rem; }
+    nav a + a { margin-left: 12px; }
+    nav [aria-current="page"] { color: #17252e; font-weight: 700; }
+    article {
+      background: white;
+      border: 1px solid #d5dfe3;
+      border-left: 4px solid #226779;
+      padding: clamp(18px, 4vw, 28px);
+      margin-bottom: 16px;
+      min-width: 0;
+    }
+    h2 { font-size: 1.2rem; line-height: 1.35; margin: 8px 0; overflow-wrap: anywhere; }
+    .input-label, h3 { color: #226779; font-size: .85rem; font-weight: 700; margin: 0; }
+    .input-note, .issue { color: #49606e; font-size: .92rem; margin: 0; }
+    .result { border-top: 1px solid #d5dfe3; margin-top: 18px; padding-top: 16px; }
+    .outcome { display: block; margin: 4px 0 0; font-size: 1rem; }
+    .type { color: #49606e; margin: 2px 0 0; }
+    a, summary { color: #175c70; }
+    summary { cursor: pointer; }
+    :focus-visible { outline: 3px solid #175c70; outline-offset: 4px; }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      padding: 16px;
+      background: #17252e;
+      color: #f4f6f7;
+    }
+    details + details { margin-top: 8px; }
+    code { font: .9rem/1.6 ui-monospace, monospace; }
+    [hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <nav aria-label="Language">
+        <a href="./" lang="en" hreflang="en">English</a>
+        <a href="?lang=ru" lang="ru" hreflang="ru">Русский</a>
+      </nav>
+      <h1>Issue Triage Assistant</h1>
+      <p>Three recorded runs for Sentence Transformers.</p>
+    </header>
+
+    <p id="status" role="status">Loading examples…</p>
+    <section id="cases" aria-label="Recorded runs"></section>
+  </main>
+
+  <template id="case-template">
+    <article>
+      <p class="input-label"></p>
+      <h2></h2>
+      <p class="input-note" hidden></p>
+      <p class="issue" hidden><a></a></p>
+      <div class="result">
+        <h3>What the assistant did</h3>
+        <strong class="outcome"></strong>
+        <p class="type" hidden></p>
+        <p class="explanation" hidden></p>
+        <div class="draft"></div>
+        <details class="excerpt" hidden>
+          <summary>Show draft excerpt</summary>
+          <div></div>
+        </details>
+        <details class="sources" hidden>
+          <summary>Source used in the draft</summary>
+          <ul></ul>
+        </details>
+      </div>
+    </article>
+  </template>
+
+  <script>
+    const language = new URLSearchParams(location.search).get("lang") === "ru" ? "ru" : "en";
+    const russian = language === "ru";
+    document.querySelector(`nav [hreflang="${language}"]`).setAttribute("aria-current", "page");
+
+    if (russian) {
+      document.documentElement.lang = "ru";
+      document.title = "Помощник по GitHub Issues для Sentence Transformers";
+      document.querySelector("nav").setAttribute("aria-label", "Язык");
+      document.querySelector("h1").textContent = "Помощник по GitHub Issues";
+      document.querySelector("header p").textContent =
+        "Три сохранённых прогона для Sentence Transformers.";
+      document.querySelector("#status").textContent = "Загружаем примеры…";
+      document.querySelector("#cases").setAttribute("aria-label", "Сохранённые прогоны");
+    }
+
+    const caseList = document.querySelector("#cases");
+    const status = document.querySelector("#status");
+    const template = document.querySelector("#case-template");
+
+    function showDraft(container, text) {
+      // Text and fenced code alternate in the saved excerpt.
+      for (const [index, part] of text.split("```").entries()) {
+        if (!part.trim()) continue;
+
+        if (index % 2 === 1) {
+          const pre = document.createElement("pre");
+          const code = document.createElement("code");
+          code.textContent = part.replace(/^\w*\r?\n/, "").trimEnd();
+          pre.append(code);
+          container.append(pre);
+        } else {
+          const paragraph = document.createElement("p");
+          paragraph.textContent = part.trim().replace(/\*\*|`/g, "");
+          paragraph.lang = text === "нужен человек" ? "ru" : language;
+          container.append(paragraph);
+        }
+      }
+    }
+
+    function showCase(item) {
+      const card = template.content.cloneNode(true);
+      const handoff = item.draft === "нужен человек";
+      const inputLabel = card.querySelector(".input-label");
+
+      if (item.issue_url) {
+        const isQuestion = item.predicted_type === "question";
+        const issueNumber = item.issue_url.match(/\/issues\/(\d+)\/?$/)?.[1];
+        const issue = card.querySelector(".issue");
+        const link = issue.querySelector("a");
+
+        inputLabel.textContent = russian
+          ? (isQuestion ? "Что спросил пользователь" : "Какую проблему описал пользователь")
+          : (isQuestion ? "What the user asked" : "What the user reported");
+        const origin = russian ? "Оригинал на GitHub" : "Original issue on GitHub";
+        link.textContent = issueNumber ? `${origin} · #${issueNumber}` : origin;
+        link.href = item.issue_url;
+        issue.hidden = false;
+      } else {
+        inputLabel.textContent = russian ? "Тестовый вопрос" : "Test question";
+        const note = card.querySelector(".input-note");
+        note.textContent = russian
+          ? "Этот вопрос ввели вручную, чтобы проверить поиск по документации."
+          : "This question was entered manually to test documentation search.";
+        note.hidden = false;
+      }
+
+      if (russian) card.querySelector("h3").textContent = "Что сделал помощник";
+      card.querySelector(".outcome").textContent = russian
+        ? (handoff ? "Нужен ответ мейнтейнера" : item.draft ? "Черновик ответа" : "Классификация")
+        : (handoff ? "Maintainer response needed" : item.draft ? "Draft response" : "Classification");
+
+      const title = russian ? (item.title_ru ?? item.title) : item.title;
+      card.querySelector("h2").textContent = title.replace(/`/g, "");
+      if (item.predicted_type && !handoff) {
+        const type = card.querySelector(".type");
+        const types = { bug: "баг", feature: "предложение", question: "вопрос" };
+        type.textContent = russian
+          ? `Тип: ${types[item.predicted_type] ?? item.predicted_type}`
+          : `Predicted type: ${item.predicted_type}`;
+        type.hidden = false;
+      }
+
+      const explanation = russian ? (item.explanation_ru ?? item.explanation) : item.explanation;
+      if (explanation) {
+        const paragraph = card.querySelector(".explanation");
+        paragraph.textContent = explanation;
+        paragraph.hidden = false;
+      }
+
+      const draft = russian ? (item.draft_ru ?? item.draft) : item.draft;
+      if (draft && item.draft_is_excerpt) {
+        const excerpt = card.querySelector(".excerpt");
+        if (russian) excerpt.querySelector("summary").textContent = "Показать фрагмент ответа";
+        showDraft(excerpt.querySelector("div"), draft);
+        excerpt.hidden = false;
+      } else if (draft && (russian || !handoff)) {
+        showDraft(card.querySelector(".draft"), draft);
+      }
+
+      if (item.sources.length > 0) {
+        const details = card.querySelector(".sources");
+        if (russian) details.querySelector("summary").textContent = "Источник, на который сослался помощник";
+        for (const source of item.sources) {
+          const row = document.createElement("li");
+          const link = document.createElement("a");
+          link.href = source.url;
+          const title = russian ? (source.title_ru ?? source.title) : source.title;
+          link.textContent = `[${source.number}] ${title}`;
+          row.append(link);
+          details.querySelector("ul").append(row);
+        }
+        details.hidden = false;
+      }
+
+      caseList.append(card);
+    }
+
+    async function loadCases() {
+      try {
+        const response = await fetch("./cases.json");
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const cases = await response.json();
+        cases.forEach(showCase);
+        status.textContent = "";
+      } catch {
+        status.textContent = russian
+          ? "Не удалось загрузить cases.json. Откройте страницу через локальный сервер."
+          : "Could not load cases.json. Open this page through the local server.";
+      }
+    }
+
+    loadCases();
+  </script>
+</body>
+</html>

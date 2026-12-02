@@ -1,0 +1,39 @@
+[
+  {
+    "title": "`sentence-transformers[onnx]` cannot be installed with v6: pip falls back to 5.7.0",
+    "issue_url": "https://github.com/huggingface/sentence-transformers/issues/4426",
+    "predicted_type": "bug",
+    "draft": null,
+    "sources": [],
+    "title_ru": "Установка sentence-transformers[onnx] откатывает пакет до версии 5.7.0"
+  },
+  {
+    "title": "How do I implement semantic search manually with sentence embeddings?",
+    "issue_url": null,
+    "predicted_type": null,
+    "draft_is_excerpt": true,
+    "draft": "**Take the top k.** Use `torch.topk` to get the highest-scoring entries [6]:\n\n```python\nimport torch\n\ntop_k = min(5, len(corpus))\nscores, indices = torch.topk(similarity_scores, k=top_k)\nfor score, idx in zip(scores, indices):\n    print(f\"(Score: {score:.4f})\", corpus[idx])\n```",
+    "sources": [
+      {
+        "number": 6,
+        "title": "Manual Implementation — Python Example",
+        "url": "https://sbert.net/examples/sentence_transformer/applications/semantic-search/README.html#manual-implementation",
+        "title_ru": "Ручная реализация — пример на Python"
+      }
+    ],
+    "title_ru": "Как найти предложения, похожие по смыслу на запрос?",
+    "draft_ru": "**Выберите k лучших результатов.** Используйте `torch.topk`, чтобы получить записи с наибольшими оценками сходства [6]:\n\n```python\nimport torch\n\ntop_k = min(5, len(corpus))\nscores, indices = torch.topk(similarity_scores, k=top_k)\nfor score, idx in zip(scores, indices):\n    print(f\"(Score: {score:.4f})\", corpus[idx])\n```",
+    "explanation_ru": "Помощник нашёл пример в документации. Сохранённый фрагмент показывает, как из уже рассчитанных оценок сходства выбрать до пяти лучших результатов.",
+    "explanation": "The assistant found a Python example in the documentation. This excerpt shows how to select up to five results from similarity scores that have already been calculated."
+  },
+  {
+    "title": "CrossEncoder training on multiple GPUs",
+    "issue_url": "https://github.com/huggingface/sentence-transformers/issues/2991",
+    "predicted_type": "question",
+    "draft": "нужен человек",
+    "sources": [],
+    "title_ru": "Можно ли обучать CrossEncoder на нескольких видеокартах?",
+    "explanation_ru": "Автор спрашивал, поддерживает ли это тренер CrossEncoder и где об этом прочитать. В найденных материалах были примеры обработки текста на нескольких GPU, но про обучение CrossEncoder ответа не было.",
+    "explanation": "The author asked whether the CrossEncoder trainer supports multiple GPUs and where this is documented. The retrieved material covered encoding text on several GPUs, and did not answer the training question."
+  }
+]

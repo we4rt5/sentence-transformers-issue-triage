@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GitHub Issue Triage</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f4f6f7; color: #17252e; font: 16px/1.6 system-ui, sans-serif; }
+    main { max-width: 760px; margin: auto; padding: 48px 20px; }
+    h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.1; margin: 0 0 10px; }
+    a, summary { color: #175c70; }
+    form, article { background: white; border: 1px solid #d5dfe3; padding: 24px; margin: 24px 0; }
+    label { display: block; font-weight: 700; }
+    input, button { font: inherit; padding: 10px 12px; }
+    input { width: 100%; margin: 6px 0 12px; border: 1px solid #617986; }
+    button { border: 0; background: #175c70; color: white; cursor: pointer; }
+    button:disabled { opacity: .6; }
+    summary { cursor: pointer; margin-top: 12px; }
+    h2 { overflow-wrap: anywhere; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+    :focus-visible { outline: 3px solid #175c70; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>GitHub Issue Triage</h1>
+    <p id="repo"></p>
+    <form>
+      <label for="issue">GitHub issue URL or number</label>
+      <input id="issue" name="issue" required maxlength="200" placeholder="For example, 4426">
+      <button>Analyze issue</button>
+    </form>
+    <p id="status" role="status"></p>
+    <article id="result" aria-label="Issue analysis" hidden></article>
+    <a href="./index.html">View recorded examples</a>
+  </main>
+
+  <script>
+    const form = document.querySelector("form");
+    const button = form.querySelector("button");
+    const status = document.querySelector("#status");
+    const result = document.querySelector("#result");
+    let draftsEnabled = false;
+    const typeLabels = { bug: "Bug report", feature: "Feature request", question: "Question" };
+
+    function append(parent, tag, text) {
+      const element = document.createElement(tag);
+      element.textContent = text;
+      parent.append(element);
+      return element;
+    }
+
+    function showSources(list, sources) {
+      list.replaceChildren();
+      for (const source of sources) {
+        const item = append(list, "li", "");
+        append(item, "a", source.title).href = source.source_url;
+      }
+    }
+
+    async function prepareDraft(issue, controls, draftStatus, output, list) {
+      controls.disabled = true;
+      draftStatus.textContent = "Preparing and checking the draft…";
+      output.replaceChildren();
+      try {
+        const response = await fetch("./api/draft", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ issue: String(issue) }),
+        });
+        const draft = await response.json();
+        if (!response.ok) throw new Error(draft.error);
+        showSources(list, draft.sources);
+        append(output, "h3", draft.status === "approved" ? "Draft reply" : "Review outcome");
+        append(output, "pre", draft.text);
+        draftStatus.textContent = "";
+      } catch (error) {
+        draftStatus.textContent = error.message || "Could not prepare the draft.";
+      } finally {
+        controls.disabled = false;
+      }
+    }
+
+    function showIssue(data) {
+      append(result, "h2", `#${data.number} · ${data.title}`);
+      append(result, "a", "Original issue on GitHub").href = data.url;
+      const body = append(result, "details", "");
+      append(body, "summary", "What the user wrote");
+      append(body, "pre", data.body || "This issue contains only a title.");
+      append(result, "p", `Issue type: ${typeLabels[data.type] ?? data.type}`);
+
+      if (data.type === "question") {
+        append(result, "h3", "Retrieved sources");
+        const list = append(result, "ol", "");
+        showSources(list, data.sources);
+        if (draftsEnabled && data.sources.length > 0) {
+          const controls = append(result, "button", "Prepare draft");
+          controls.type = "button";
+          const draftStatus = append(result, "p", "");
+          draftStatus.setAttribute("role", "status");
+          const draftOutput = append(result, "div", "");
+          controls.addEventListener("click", () =>
+            prepareDraft(data.number, controls, draftStatus, draftOutput, list)
+          );
+        } else {
+          append(result, "p", "Use these sources to prepare a reply.");
+        }
+      }
+      result.hidden = false;
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      result.replaceChildren();
+      result.hidden = true;
+      status.textContent = "Fetching and analyzing the issue…";
+      button.disabled = true;
+      try {
+        const query = new URLSearchParams(new FormData(form));
+        const response = await fetch(`./api/issue?${query}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        showIssue(data);
+        status.textContent = "";
+      } catch (error) {
+        status.textContent = error.message || "Could not analyze the issue.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    button.disabled = true;
+    fetch("./api/config").then((response) => response.json()).then((config) => {
+      draftsEnabled = config.drafts_enabled;
+      button.disabled = false;
+      document.querySelector("#repo").textContent = config.repository;
+      if (config.repository !== "huggingface/sentence-transformers") {
+        form.elements.issue.placeholder = "Enter an issue URL or number";
+      }
+    }).catch(() => {
+      status.textContent = "Open this page through the local app.";
+    });
+  </script>
+</body>
+</html>
