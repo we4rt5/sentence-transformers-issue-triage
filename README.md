@@ -54,13 +54,14 @@ a feature request, or a question.
 | TF-IDF + logistic regression, trained on Sentence Transformers issues | 81.2% | 0.724 |
 | TF-IDF + logistic regression, trained on both datasets | 82.2% | 0.731 |
 | Pretrained MiniLM embeddings + logistic regression | 75.6% | 0.682 |
-| MiniLM fine-tuned with SetFit + logistic regression | 86.3% | 0.833 |
+| MiniLM fine-tuned with SetFit + logistic regression | ~85% | 0.823 ± 0.009 |
 | Claude prompted with the labeling guidelines | 91.9% | 0.906 |
 
-The fine-tuned MiniLM row shows the best of three runs. Claude achieved the
-highest score. I chose **fine-tuned MiniLM** for the project because it can
-classify new issues locally without an API call. The exported classifier
-reproduces the MiniLM result shown above on the same evaluation set.
+For fine-tuned MiniLM, macro-F1 is the mean and standard deviation over
+three training seeds. The exported classifier comes from the best of those
+runs (macro-F1 0.833, accuracy 86.3% on the same evaluation set). Claude
+achieved the highest score. I chose **fine-tuned MiniLM** for the project
+because it classifies new issues locally without an API call.
 
 ### NLBSE’24 Benchmark
 
@@ -75,6 +76,24 @@ repositories and trained a separate classifier for each one.
 
 The notebook combines three scores from earlier runs with two computed in
 the saved run. [NLBSE’24 dataset and baseline](https://github.com/nlbse2024/issue-report-classification#baselines)
+
+### Finding Related Issues
+
+To evaluate search for related older issues, I collected links that
+maintainers and users had posted between issues and checked each pair by
+hand. The test set has **102 confirmed pairs across 84 issues**. For each
+issue, only issues opened earlier are searched.
+
+| Method | Recall@1 | Recall@5 | Recall@10 |
+|---|---:|---:|---:|
+| TF-IDF | 0.167 | 0.405 | 0.500 |
+| MiniLM embeddings | 0.226 | 0.488 | 0.571 |
+| MPNet embeddings | 0.310 | 0.583 | 0.655 |
+
+Recall@k is the share of issues with at least one confirmed related issue
+in the top k results. A hybrid of MPNet and TF-IDF scores added two hits out
+of 84 at Recall@5, which is within noise, so it was not adopted. Some misses
+are related issues that nobody linked, so these numbers are a lower bound.
 
 ### Source Retrieval and Draft Evaluation
 
