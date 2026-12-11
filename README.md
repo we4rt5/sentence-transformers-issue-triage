@@ -2,7 +2,9 @@
 
 The project classifies incoming GitHub issues as bug reports, feature requests, or questions about using the library.
 
-For questions, it searches the documentation and past maintainer replies, then drafts a response with links to its sources. If the available information is insufficient, it leaves the question for a maintainer to answer.
+For questions, it searches indexed documentation pages and past maintainer replies, then drafts a response with links to its sources. If no source is relevant enough, or the draft fails a check, it leaves the question for a maintainer to answer.
+
+**Status.** Classification works and is measured. Search over past maintainer replies works. Drafts are not yet usable: in a manual check, none of them was ready to post without editing. See [Known Limitations](#known-limitations).
 
 ![GitHub issue triage and maintainer review workflow](assets/issue-flow-en.png)
 
@@ -30,14 +32,19 @@ scores, indices = torch.topk(similarity_scores, k=top_k)
    classify the issue as a bug report, a feature request, or a question.
 
 2. **Find relevant sources.** For questions, semantic search selects passages
-   from the Sentence Transformers documentation and past maintainer replies.
-   When a matching documentation section contains a separate code example,
-   the system includes that example too.
+   from the indexed documentation and past maintainer replies. Sources below
+   a minimum cosine similarity (`--min-score`, 0.35 by default) are dropped;
+   if nothing passes, the issue goes straight to a maintainer without calling
+   Claude. `build_index.py` stores every code block of a documentation section
+   as its own fragment, so a matching section can bring its code example along
+   (at most two extra fragments per section).
 
 3. **Draft and check the reply.** When draft generation is enabled, Claude
-   drafts a response using the retrieved sources and cites them. A second check looks for unsupported claims and
-   details borrowed from unrelated issues. If the sources are insufficient
-   or the draft fails the check, the question is left for a maintainer.
+   drafts a response using the retrieved sources and cites them. A second call
+   checks the draft for unsupported claims and details borrowed from unrelated
+   issues. Set `ANTHROPIC_REVIEW_MODEL` to run this check with a different model
+   than the one that wrote the draft. If the sources are insufficient or the
+   draft fails the check, the question is left for a maintainer.
 
 
 ## Experiments and Results
@@ -62,6 +69,18 @@ three training seeds. The exported classifier comes from the best of those
 runs (macro-F1 0.833, accuracy 86.3% on the same evaluation set). Claude
 achieved the highest score. I chose **fine-tuned MiniLM** for the project
 because it classifies new issues locally without an API call.
+
+**How to read these numbers.** They are optimistic:
+
+- There is no separate validation set. The class weights of the MiniLM model
+  and the exported seed were chosen on the same 197 issues that are scored.
+- The ± 0.009 covers only the variation between seeds. The evaluation set has
+  only 17 feature requests, so a bootstrap interval over issues would be much
+  wider, roughly ± 0.05.
+- The reference labels are not independent of Claude: issues were labeled from
+  Claude's translations, which replaced logs and code with short summaries.
+  Claude's 91.9% is therefore likely inflated. SetFit was trained on labels
+  produced by Claude, so Claude's accuracy is its ceiling.
 
 ### NLBSE’24 Benchmark
 
@@ -112,15 +131,17 @@ retrieval step to select documentation passages and past maintainer
 replies separately. The Python example then appeared among the retrieved
 sources, and Claude used it in the draft.
 
-In a separate evaluation, the classifier identified **67 of 75 manually
-labeled questions**. In an end-to-end run on ten of those questions, the
-system produced no complete drafts that were ready to use as replies.
+**Drafts are not ready.** In a manual end-to-end check on ten questions, no
+draft was ready to post as a reply. The notebook for that check is not
+published yet, so this result cannot be reproduced from the repository.
 
 ## Run Locally
 
 Download [the application ZIP](https://github.com/we4rt5/sentence-transformers-issue-triage/releases/download/v0.1.0/issue-triage-local-v3.zip),
 extract it, and open a terminal in the `issue-triage` directory. The archive includes the application, the saved classifier,
-and the search index for Sentence Transformers. The commands below use
+and the search index for Sentence Transformers. It contains the v0.1.0 code;
+to run the current code, copy its `artifacts/` folder into a clone of this
+repository. The commands below use
 `uv` and were tested on macOS with Python 3.13.
 
 ```bash
@@ -170,9 +191,18 @@ account. You can copy a draft and post it on GitHub yourself.
 ### Use a Different Repository
 
 Build a search index for your public GitHub repository by supplying the
-repository name and one or more documentation URLs. The index includes
-those pages and maintainer replies from recently closed issues. This
-example uses the Click library.
+repository name and documentation pages, either one by one with `--docs` or
+all at once with `--sitemap`. The index includes those pages and maintainer
+replies from recently closed issues. This example uses the Click library.
+
+Without a token GitHub allows only 60 API requests per hour, and the script
+makes one request per closed issue with comments. Set a personal access token
+with read-only access to public repositories to raise the limit:
+
+```zsh
+read -rs 'GITHUB_TOKEN?Enter your GitHub token: '
+export GITHUB_TOKEN
+```
 
 ```bash
 .venv/bin/python build_index.py \
@@ -180,6 +210,20 @@ example uses the Click library.
   --docs https://click.palletsprojects.com/en/stable/quickstart/ \
   --issues 6 \
   --output click-index
+```
+
+To index the whole documentation instead of single pages, pass the URL of
+its `sitemap.xml` (sitemap indexes are followed too). `--sitemap-prefix` keeps
+only one section or version of the site, and `--max-pages` caps the number of
+pages:
+
+```bash
+.venv/bin/python build_index.py \
+  --repo pallets/click \
+  --sitemap https://<documentation-site>/sitemap.xml \
+  --sitemap-prefix https://<documentation-site>/en/stable/ \
+  --issues 100 \
+  --output click-index-full
 ```
 
 Start the app with the new index:
@@ -199,6 +243,39 @@ issues, so evaluate its accuracy separately on your repository.
 To generate drafts for your repository, set your Anthropic API key as
 shown above and add `--enable-drafts` to the launch command.
 
+## Known Limitations
+
+- **Documentation coverage.** The search index in the v0.1.0 archive contains
+  16 passages from two documentation pages (Computing Embeddings and Semantic
+  Search) and about 2,000 maintainer replies. Questions about training, losses,
+  CrossEncoder, SparseEncoder or ONNX are not covered by documentation; rebuild
+  the index with `build_index.py --sitemap` to fix this.
+- **Example run.** The code example in the run above came from a documentation
+  section that was split into explanation and code by hand in `06_rag.ipynb`.
+  `build_index.py` now does this split for every section, but the index in the
+  archive was built before that change.
+- **No `skip` class.** `LABELING.md` defines `skip` for spam and empty issues,
+  but the classifier only predicts bug, feature or question.
+- **Related-issue search** is evaluated in `05_similar_issues.ipynb`, but the app
+  does not use it yet.
+- **Other repositories.** The search index can be rebuilt for any repository,
+  but the classifier is trained only on Sentence Transformers issues.
+- **Data.** The issue snapshot and labels in `data/` are not published, so the
+  notebooks cannot be rerun from the repository alone.
+
+## Tests
+
+Unit tests cover source selection, the relevance threshold, the analysis
+cache, refusal handling, the separate review model, and documentation
+parsing. They stub the model libraries, so they run without torch:
+
+```bash
+pip install -r requirements-test.txt
+pytest -q
+```
+
+GitHub Actions runs them on every push.
+
 ## Project Structure
 
 | Path | Purpose |
@@ -211,6 +288,8 @@ shown above and add `--enable-drafts` to the launch command.
 | [`06_rag.ipynb`](06_rag.ipynb) | Compare retrieval methods and evaluate reply drafts. |
 | [`07_export.ipynb`](07_export.ipynb) | Export the classifier and search index, then check that they load. |
 | [`app.py`](app.py) and [`build_index.py`](build_index.py) | Run the local app and build a search index for another repository. |
+| [`rag_draft.py`](rag_draft.py) | Generate a draft with Claude and check it with a second call. |
+| [`tests/`](tests/) | Unit tests that run without the model files. |
 | [`demo/`](demo/) | Live issue analysis interface and recorded examples. |
 
 The installation archive contains the exported runtime files in
